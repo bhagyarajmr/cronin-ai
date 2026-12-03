@@ -30,8 +30,23 @@ React + Vite (interface) · Pyodide (runs student Python safely in the browser) 
 - Python code runner with tests, in a Web Worker with a 5-second timeout
 - Progress dashboard with weak-topic detection; past chats list that reopens old conversations
 - Light/dark mode with a theme-aware logo, opening animation
+- **GSM8K-Socratic dataset integration:** few-shot Socratic grounding (`backend/dataset_service.py`), weak-topic practice problem recommendations, and automated accuracy/leak-prevention benchmarking (`backend/benchmark.py`)
+ 
+## Dataset & Evaluation
 
+CRONIN Ai integrates **OpenAI's GSM8K-Socratic** dataset (`openai/gsm8k`, `socratic` configuration) in `backend/data/gsm8k_socratic.json` alongside its live SQLite learner telemetry database (`cronin.db`):
+
+* **Few-Shot Socratic Grounding (`backend/dataset_service.py`):** Retrieves step-by-step guiding sub-question sequences to ground the Socratic Tutor's questioning strategy without revealing final answers.
+* **Adaptive Practice Recommender (`GET /api/dataset/practice/{student}`):** Matches problems from the dataset against weak topics tracked in SQLite (`avg_score < 0.6`).
+* **Quantitative Evaluation (`backend/benchmark.py`):** Evaluates the Problem Analysis Agent's reference accuracy and the Socratic Tutor's adversarial answer-leak prevention rate against ground-truth dataset labels.
+
+```bash
+cd backend
+python fetch_gsm8k.py   # Optional: re-fetch records from Hugging Face REST API
+python benchmark.py     # Print reference accuracy & leak-prevention metrics
+```
 ## Run it
+
 **Backend** (window 1)
 ```
 cd backend
