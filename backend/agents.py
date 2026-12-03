@@ -7,6 +7,7 @@ from llm import ask
 from profiles import KINDS, PROFILES, profile_for
 from security import leaks_answer, norm
 from visuals import clean_options, validate_visual
+from dataset_service import retrieve_socratic_exemplars
 
 MAX_HINT = 3          # hint level 4 == full worked solution (reveal)
 SAFE_FALLBACK = ("Let's slow down and take this one step at a time. "
@@ -191,14 +192,19 @@ def tutor_agent(state):
     if state.get("confidence") == "low":
         extra += ("Your reference answer is UNCERTAIN. Do not insist on it; reason with the "
                   "student and admit if they may be right. ")
-
+    exemplars = ""
+    if a.get("kind") == "computational" and not reveal_ok:
+        exemplars = retrieve_socratic_exemplars(a.get("topic", ""), state.get("problem", ""))
+    if exemplars:
+        exemplars += "\n\n"
     prompt = (f"MODE: {mode}\n{extra}\nSubject style: {profile_for(a.get('kind'))['tutor_style']}\n\n"
-              f"CONFIDENTIAL reference (never leak unless MODE is SOLVED or REVEAL):\n"
-              f"{a.get('subject')} / {a.get('topic')} (difficulty {a.get('difficulty')}/5)\n"
-              f"Solution: {a.get('solution_outline')}\nAnswer: {a.get('final_answer')}\n"
-              f"Common mistakes: {a.get('common_mistakes')}\n\n"
-              f"Latest evaluation: {json.dumps(ev)}\n\n"
-              f"Conversation:\n{_transcript(state['history'])}\n\nWrite the tutor's next message.")
+          f"CONFIDENTIAL reference (never leak unless MODE is SOLVED or REVEAL):\n"
+          f"{a.get('subject')} / {a.get('topic')} (difficulty {a.get('difficulty')}/5)\n"
+          f"Solution: {a.get('solution_outline')}\nAnswer: {a.get('final_answer')}\n"
+          f"Common mistakes: {a.get('common_mistakes')}\n\n"
+          f"{exemplars}"
+          f"Latest evaluation: {json.dumps(ev)}\n\n"
+          f"Conversation:\n{_transcript(state['history'])}\n\nWrite the tutor's next message.")
     reply = ask("You are the Socratic Tutor agent.", prompt, temperature=0.6)
 
     if not reveal_ok and leaks_answer(reply, a.get("final_answer", "")):
