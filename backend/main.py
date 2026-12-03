@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, field_validator
 
 import db
+from dataset_service import load_dataset, recommend_practice
 from graph import build_graph
 from security import SESSION_RE, STUDENT_RE, clean_student_text, rate_limit
 
@@ -163,3 +164,20 @@ def progress(student: str):
     return {"student": student, "topics": stats,
             "weak_topics": [s["topic"] for s in stats
                             if s["avg_score"] is not None and s["avg_score"] < 0.6]}
+
+@app.get("/api/dataset/practice/{student}", dependencies=[Depends(rate_limit)])
+def practice_problem(student: str):
+    student = _check_student(student)
+    stats = db.topic_stats(student)
+    weak = [s["topic"] for s in stats if s["avg_score"] is not None and s["avg_score"] < 0.6]
+    rec = recommend_practice(weak)
+    if not rec:
+        raise HTTPException(404, "Dataset not available")
+    return {"student": student, "weak_topics": weak, "recommendation": rec}
+
+
+@app.get("/api/dataset/stats")
+def dataset_stats():
+    items = load_dataset()
+    topics = sorted({it.get("topic", "general") for it in items})
+    return {"dataset": "GSM8K-Socratic (OpenAI)", "total_problems": len(items), "topics": topics}
