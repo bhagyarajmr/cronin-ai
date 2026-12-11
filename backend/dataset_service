@@ -1,0 +1,65 @@
+"""GSM8K-Socratic dataset loader, few-shot exemplar retriever, and practice recommender."""
+import json
+import random
+from pathlib import Path
+
+DATA_PATH = Path(__file__).parent / "data" / "gsm8k_socratic.json"
+_CACHE = None
+
+
+def load_dataset() -> list[dict]:
+    global _CACHE
+    if _CACHE is None:
+        if DATA_PATH.exists():
+            with open(DATA_PATH, "r", encoding="utf-8") as f:
+                _CACHE = json.load(f)
+        else:
+            _CACHE = []
+    return _CACHE
+
+
+def retrieve_socratic_exemplars(topic: str, problem_text: str = "", k: int = 2) -> str:
+    """Return formatted few-shot Socratic sub-question patterns from GSM8K-Socratic."""
+    items = load_dataset()
+    if not items:
+        return ""
+
+    topic_words = set((topic or "").lower().split())
+    prob_words = set((problem_text or "").lower().split())
+
+    def _score(item: dict) -> int:
+        item_topic = set(item.get("topic", "").lower().split())
+        item_q = set(item.get("question", "").lower().split())
+        return len(topic_words & item_topic) * 3 + len(prob_words & item_q)
+
+    ranked = sorted(items, key=_score, reverse=True)[:k]
+    lines = ["Reference Socratic Decomposition Patterns (GSM8K-Socratic dataset):"]
+    for ex in ranked:
+        # Extract only the guiding sub-questions (before '**'), never the calculations
+        questions = [s.split("**")[0].strip() for s in ex.get("socratic_steps", [])]
+        lines.append(f"- Example Problem: {ex['question']}")
+        lines.append(f"  Sub-questions sequence: {' -> '.join(questions)}")
+    return "\n".join(lines)
+
+
+def recommend_practice(weak_topics: list[str]) -> dict | None:
+    """Pick a practice problem targeting the student's weak topics (or a random problem)."""
+    items = load_dataset()
+    if not items:
+        return None
+
+    weak_lower = [w.lower() for w in weak_topics]
+    matches = [
+        it for it in items
+        if any(w in it.get("topic", "").lower() or it.get("topic", "").lower() in w for w in weak_lower)
+    ]
+    pool = matches if matches else items
+    chosen = random.choice(pool)
+    return {
+        "id": chosen["id"],
+        "subject": chosen["subject"],
+        "topic": chosen["topic"],
+        "difficulty": chosen["difficulty"],
+        "question": chosen["question"],
+        "matched_weak_topic": bool(matches),
+    }
